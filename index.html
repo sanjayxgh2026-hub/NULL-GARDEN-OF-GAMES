@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NULL GARDEN OF GAMES by NULL SHADE — free browser games</title>
   <meta name="google-site-verification" content="lmgc1qMacONriuGuECGjtq5JJRHvjshyf0Sv1tBR8II" />
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <meta name="google-site-verification" content="lmgc1qMacONriuGuECGjtq5JJRHvjshyf0Sv1tBR8II" /> <meta name="google-site-verification" content="lmgc1qMacONriuGuECGjtq5JJRHvjshyf0Sv1tBR8II" />
 <meta name="description" content="NULL GARDEN OF GAMES by NULL SHADE — play free browser games instantly in Chrome. No downloads, saves on your device, P2P multiplayer rooms.">
@@ -971,29 +971,55 @@ function viewStudio() {
         set("f_mode", g.mode); set("f_max", g.maxPlayers); set("f_status", g.status); set("f_ver", g.version);
         set("f_accent", g.accent); set("f_trailer", g.trailer); set("f_sort", g.sortOrder);
         set("f_desc", g.description); set("f_ctrl", g.controls); set("f_log", g.changelog); set("f_html", "");
-        document.getElementById("gmsg").textContent = `Editing ${g.title}`;
-      }));
-      let editId = 0;
-      document.getElementById("clearForm").addEventListener("click", () => { editId = 0; document.querySelector("#stab form, #stab .panel").querySelectorAll("input,textarea").forEach((i) => { if (i.type !== "number") i.value = ""; }); document.getElementById("gmsg").textContent = ""; });
-      document.getElementById("saveGame").addEventListener("click", () => {
+            document.getElementById("saveGame").addEventListener("click", async () => {
         const val = (id) => document.getElementById(id).value;
         const title = val("f_title").trim();
         if (!title) return toast("Title is required");
         const html = val("f_html");
+        const existing = DATA.games.find((x) => x.id === editId);
+        const finalHtml = html.trim() ? html : (existing?.files?.["index.html"] || "");
+        const slug = val("f_slug").trim() || slugOf(title) + "-" + Math.random().toString(36).slice(2, 6);
+
+        const row = {
+          slug,
+          title,
+          creator: val("f_creator").trim() || "NULL SHADE",
+          genre: val("f_genre").trim() || "Arcade",
+          tagline: val("f_tagline").trim(),
+          description: val("f_desc").trim(),
+          mode: val("f_mode"),
+          max_players: Math.max(1, Math.min(8, Number(val("f_max")) || 1)),
+          status: val("f_status"),
+          version: val("f_ver").trim() || "0.1.0",
+          accent: val("f_accent").trim() || "#4ade80",
+          trailer: val("f_trailer").trim(),
+          controls: val("f_ctrl").trim(),
+          changelog: val("f_log").trim(),
+          sort_order: Number(val("f_sort")) || 100,
+          file_url: slug,
+          html_code: finalHtml
+        };
+
+        document.getElementById("gmsg").textContent = "Saving to Supabase...";
+        const { data: saved, error } = await db.from("games").upsert(editId ? { id: editId, ...row } : row).select().single();
+        if (error) {
+          document.getElementById("gmsg").textContent = "Error: " + error.message;
+          return toast("Supabase save failed");
+        }
+
         const obj = {
-          id: editId || Date.now(),
-          slug: val("f_slug").trim() || slugOf(title) + "-" + Math.random().toString(36).slice(2, 6),
-          title, creator: val("f_creator").trim() || "NULL SHADE", genre: val("f_genre").trim() || "Arcade",
-          tagline: val("f_tagline").trim(), description: val("f_desc").trim(), mode: val("f_mode"),
-          maxPlayers: Math.max(1, Math.min(8, Number(val("f_max")) || 1)), status: val("f_status"),
-          version: val("f_ver").trim() || "0.1.0", accent: val("f_accent").trim() || "#4ade80",
-          trailer: val("f_trailer").trim(), poster: "", controls: val("f_ctrl").trim(), changelog: val("f_log").trim(),
-          featured: false, sortOrder: Number(val("f_sort")) || 100,
-          files: html.trim() ? { "index.html": html } : (DATA.games.find((x) => x.id === editId)?.files || {}),
+          ...row,
+          id: saved.id,
+          maxPlayers: row.max_players,
+          sortOrder: row.sort_order,
+          poster: "",
+          featured: false,
+          files: finalHtml ? { "index.html": finalHtml } : {}
         };
         const i = DATA.games.findIndex((x) => x.id === editId);
         if (i >= 0) DATA.games[i] = obj; else DATA.games.push(obj);
-        toast("Saved — export to publish"); renderTab();
+        toast("Saved live to Supabase!");
+        renderTab();
       });
     } else if (tab === "site") {
       el.innerHTML = `
@@ -1070,6 +1096,40 @@ function exportSite() {
   toast("index.html downloaded — upload it to your GitHub Pages repo");
 }
 
+/* ---------------- Supabase connection & auto-load ---------------- */
+const SUPABASE_URL = 'https://mlfpocssbgavssooaage.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Q2t7tunULxgVxeGFbxCe-w_0jZ-Z6eh';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+async function syncGamesFromSupabase() {
+  const { data, error } = await db.from("games").select("*").order("sort_order", { ascending: true });
+  if (!error && Array.isArray(data) && data.length > 0) {
+    const cloudGames = data.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      creator: r.creator || "NULL SHADE",
+      genre: r.genre || "Arcade",
+      tagline: r.tagline || "",
+      description: r.description || "",
+      mode: r.mode || "offline",
+      maxPlayers: r.max_players || 1,
+      status: r.status || "live",
+      version: r.version || "0.1.0",
+      accent: r.accent || "#4ade80",
+      trailer: r.trailer || "",
+      poster: "",
+      controls: r.controls || "",
+      changelog: r.changelog || "",
+      featured: false,
+      sortOrder: r.sort_order || 100,
+      files: r.html_code ? { "index.html": r.html_code } : {}
+    }));
+    DATA.games = [...cloudGames, ...DATA.games];
+    route();
+  }
+}
+
 /* ---------------- router ---------------- */
 function route() {
   const h = location.hash || "#/";
@@ -1090,16 +1150,7 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 route();
+syncGamesFromSupabase();
 </script>
-  <!-- Your existing website HTML and Game Vault are above this -->
-
-  <script>
-    const SUPABASE_URL =https://mlfpocssbgavssooaage.supabase.co/rest/v1/ ;
-    const SUPABASE_KEY =sb_publishable_Q2t7tunULxgVxeGFbxCe-w_0jZ-Z6eh;
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  </script>
-</body>
-</html>
-  
 </body>
 </html>

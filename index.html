@@ -971,6 +971,10 @@ function viewStudio() {
         set("f_mode", g.mode); set("f_max", g.maxPlayers); set("f_status", g.status); set("f_ver", g.version);
         set("f_accent", g.accent); set("f_trailer", g.trailer); set("f_sort", g.sortOrder);
         set("f_desc", g.description); set("f_ctrl", g.controls); set("f_log", g.changelog); set("f_html", "");
+             document.getElementById("gmsg").textContent = `Editing ${g.title}`;
+   }));
+   let editId = 0;
+   document.getElementById("clearForm").addEventListener("click", () => { editId = 0; document.querySelector("#stab form, #stab .panel").querySelectorAll("input,textarea").forEach((i) => { if (i.type !== "number") i.value = ""; }); document.getElementById("gmsg").textContent = ""; });
             document.getElementById("saveGame").addEventListener("click", async () => {
         const val = (id) => document.getElementById(id).value;
         const title = val("f_title").trim();

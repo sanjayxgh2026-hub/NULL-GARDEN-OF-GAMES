@@ -536,6 +536,11 @@ function viewCreators() {
       } else {
         files = chosen.map(file => ({ path: file.webkitRelativePath || file.name, file }));
       }
+      const indexCandidate = files.find(x => x.path.split("/").pop().toLowerCase() === "index.html");
+      if (indexCandidate && indexCandidate.path.includes("/")) {
+        const root = indexCandidate.path.slice(0, indexCandidate.path.lastIndexOf("/") + 1);
+        files = files.map(x => ({ ...x, path: x.path.startsWith(root) ? x.path.slice(root.length) : x.path }));
+      }
       const total = files.reduce((n, x) => n + x.file.size, 0);
       if (total > 30 * 1024 * 1024) throw new Error("Your game files exceed the 30 MB total limit.");
       const index = files.find(x => x.path.split("/").pop().toLowerCase() === "index.html");
@@ -791,7 +796,7 @@ async function viewPlay(slug, lobbyOpen) {
       </div>
     </div>
     <div class="pbody">
-      <div class="frame-wrap" id="frameWrap"><iframe id="gframe" title="${esc(g.title)}" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-modals" allow="fullscreen;autoplay;gamepad;accelerometer;gyroscope" referrerpolicy="no-referrer"></iframe>
+      <div class="frame-wrap" id="frameWrap"><iframe id="gframe" title="${esc(g.title)}" sandbox="allow-scripts allow-pointer-lock allow-forms allow-modals" allow="fullscreen;autoplay;gamepad;accelerometer;gyroscope" referrerpolicy="no-referrer"></iframe>
       <p class="mono" style="position:absolute;left:8px;bottom:6px;font-size:10px;letter-spacing:.14em;color:rgba(255,255,255,.35);pointer-events:none">CLICK THE GAME TO FOCUS KEYBOARD + GAMEPAD</p></div>
       <aside class="side" id="side" style="display:none">
         <div class="sidetabs"><button data-t="mp" class="on">P2P MULTIPLAYER</button><button data-t="sv">DEVICE SAVES</button></div>

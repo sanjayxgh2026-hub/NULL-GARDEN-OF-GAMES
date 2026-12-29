@@ -1083,6 +1083,8 @@ async function viewStudio() {
         button.disabled = true;
         const { error: rejectError } = await db.from("game_submissions").update({ status: "rejected" }).eq("id", s.id);
         if (rejectError) { button.disabled = false; toast("Could not reject: " + rejectError.message); return; }
+        const assetPaths = (s.assets || []).map(a => a.storage_path).filter(Boolean);
+        if (assetPaths.length) await db.storage.from("game-submissions").remove(assetPaths);
         toast("Submission rejected.");
         renderTab();
       }));

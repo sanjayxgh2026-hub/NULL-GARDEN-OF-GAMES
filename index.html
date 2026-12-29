@@ -1034,7 +1034,7 @@ async function viewStudio() {
   document.querySelector(`.stt[data-t="${tab}"]`).style.background = "rgba(74,222,128,.15)";
   document.querySelector(`.stt[data-t="${tab}"]`).style.color = "var(--neon)";
 
-  function renderTab() {
+  async function renderTab() {
     const el = document.getElementById("stab");
     if (tab === "submissions") {
       el.innerHTML = '<div class="panel cut" style="padding:18px"><h3 class="mono" style="font-size:11px;letter-spacing:.2em;color:var(--mut)">PENDING GAME SUBMISSIONS</h3><p class="small">Only you can see these submissions. Approving adds a game to the public library.</p><div id="submissionList" style="display:grid;gap:12px;margin-top:14px">Loading submissions...</div></div>';

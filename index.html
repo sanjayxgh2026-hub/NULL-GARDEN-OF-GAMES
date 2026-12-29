@@ -506,6 +506,7 @@ function viewCreators() {
           <label class="fl"><span>Mode</span><select name="mode"><option value="offline">Offline</option><option value="multiplayer">P2P multiplayer</option><option value="both">Both</option></select></label>
           <label class="fl" style="grid-column:1/-1"><span>Description</span><textarea name="description" rows="3"></textarea></label>
           <label class="fl" style="grid-column:1/-1"><span>index.html source *</span><textarea name="html" rows="8" placeholder="&lt;!doctype html&gt; … paste your whole game file here" required></textarea></label>
+          <label class="fl" style="grid-column:1/-1"><span>Or upload your index.html file</span><input id="creatorHtmlFile" type="file" accept=".html,.htm,text/html"></label>
         </div>
         <button class="btn btn-neon" type="submit">SUBMIT FOR REVIEW</button>
         <p class="small">Your game will be sent privately for owner review. It will not appear in the public library unless approved. HTML game source limit: 512 KB.</p>
@@ -513,6 +514,14 @@ function viewCreators() {
       </form>
     </div>
   </div>`);
+  document.getElementById("creatorHtmlFile").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const msg = document.getElementById("submsg");
+    if (file.size > 524288) { msg.textContent = "index.html must be 512 KB or smaller."; e.target.value = ""; return; }
+    document.querySelector('#cform [name="html"]').value = await file.text();
+    msg.textContent = "Loaded " + file.name + ". Complete the form to submit it.";
+  });
   document.getElementById("cform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;

@@ -906,7 +906,7 @@ async function viewStudio() {
       const { data, error } = await db.auth.signUp({
         email: OWNER_EMAIL,
         password: pass(),
-        options: { emailRedirectTo: location.origin + location.pathname + "#/studio" }
+        options: { emailRedirectTo: "https://sanjayxgh2026-hub.github.io/NULL-GARDEN-OF-GAMES/#/studio" }
       });
       if (error) return msg(error.message);
       msg(data.session ? "Account created. You can now sign in." : "Check the owner email inbox and confirm the account, then sign in.");
@@ -914,7 +914,7 @@ async function viewStudio() {
     document.getElementById("ownerReset").addEventListener("click", async () => {
       msg("Sending password reset email...");
       const { error } = await db.auth.resetPasswordForEmail(OWNER_EMAIL, {
-        redirectTo: location.origin + location.pathname + "#/studio"
+        redirectTo: "https://sanjayxgh2026-hub.github.io/NULL-GARDEN-OF-GAMES/#/studio"
       });
       msg(error ? error.message : "If the account exists, a password reset email has been sent.");
     });

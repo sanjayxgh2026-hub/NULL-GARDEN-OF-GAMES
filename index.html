@@ -623,7 +623,7 @@ host:function(o){return req("host",{name:(o&&o.name)||"HOST",maxPlayers:(o&&o.ma
 onData:function(cb){return sub("data",cb)},onPeerJoin:function(cb){return sub("join",cb)},onPeerLeave:function(cb){return sub("leave",cb)},onOpen:function(cb){return sub("open",cb)},onClose:function(cb){return sub("close",cb)},onError:function(cb){return sub("error",cb)},onLobby:function(cb){return sub("lobby",cb)},tracker:function(n,d){return new Tracker(n,d)},
 save:function(d){return window.NullGardenSave?window.NullGardenSave.write(d):false},load:function(){return window.NullGardenSave?window.NullGardenSave.read():null},exportSave:function(d){return window.NullGardenSave?window.NullGardenSave.export(d):""},importSave:function(c){return window.NullGardenSave?window.NullGardenSave.import(c):null}}}();`;
 
-function gameDoc(g) {
+async function gameDoc(g) {
   const runtime = {
     slug: g.slug, title: g.title, version: g.version, accent: g.accent, siteName: C.siteName,
     officialUrl: location.origin, officialDomain: (C.officialDomain || location.hostname),
@@ -631,11 +631,39 @@ function gameDoc(g) {
     allowGitHubPages: C.allowGitHubPages !== false,
     mode: g.mode, maxPlayers: g.maxPlayers,
   };
+  let html = g.files["index.html"] || "";
+  if (Array.isArray(g.assets) && g.assets.length) {
+    const paths = g.assets.map(a => a.storage_path).filter(Boolean);
+    const result = await db.storage.from("game-submissions").createSignedUrls(paths, 3600);
+    if (result.error) throw result.error;
+    const urlMap = new Map((result.data || []).map(x => [x.path, x.signedUrl]));
+    const resolve = (ref, base) => {
+      const raw = String(ref || "").split(/[?#]/)[0].replace(/^\.\//, "");
+      if (!raw || /^(data:|blob:|https?:|\/\/|#|mailto:|javascript:)/i.test(raw)) return null;
+      const parts = (base ? base.split("/").slice(0,-1) : []).concat(raw.split("/"));
+      const out = []; for (const p of parts) { if (!p || p === ".") continue; if (p === "..") out.pop(); else out.push(p); }
+      const a = g.assets.find(x => x.path === out.join("/")); return a ? urlMap.get(a.storage_path) : null;
+    };
+    for (const a of g.assets.filter(x => /\.css$/i.test(x.path))) {
+      const u = urlMap.get(a.storage_path); if (!u) continue;
+      const res = await fetch(u); if (!res.ok) continue;
+      let css = await res.text();
+      css = css.replace(/url\(([^)]+)\)/gi, (m, ref) => { const u2 = resolve(ref.replace(/^[\'"]|[\'"]$/g, ""), a.path); return u2 ? "url(" + u2 + ")" : m; });
+      const blob = URL.createObjectURL(new Blob([css], {type:"text/css"}));
+      html = html.replaceAll('href="'+a.path+'"', 'href="'+blob+'"').replaceAll('href="./'+a.path+'"', 'href="'+blob+'"');
+    }
+    for (const a of g.assets) {
+      const u = urlMap.get(a.storage_path); if (!u) continue;
+      for (const attr of ["src","href","poster","data"]) {
+        html = html.replaceAll(attr+'="'+a.path+'"', attr+'="'+u+'"').replaceAll(attr+'="./'+a.path+'"', attr+'="'+u+'"');
+      }
+    }
+  }
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script>window.__NULLGARDEN__=${JSON.stringify(runtime)}<\/script>
-<script>${GUARD}<\/script>
-<script>${BRIDGE}<\/script>
-</head><body>${g.files["index.html"]}</body></html>`;
+<script>window.__NULLGARDEN__=${JSON.stringify(runtime)}<\\/script>
+<script>${GUARD}<\\/script>
+<script>${BRIDGE}<\\/script>
+</head><body>${html}</body></html>`;
 }
 
 /* ---------------- P2P session (PeerJS via CDN) ---------------- */
@@ -735,7 +763,7 @@ function postToGame(event, payload) {
   if (netFrame && netFrame.contentWindow) netFrame.contentWindow.postMessage({ __ng: true, from: "host", type: "nullnet", event, payload }, "*");
 }
 
-function viewPlay(slug, lobbyOpen) {
+async function viewPlay(slug, lobbyOpen) {
   const g = gameBySlug(slug);
   if (!g) return viewGames();
   if (!playable(g)) {
@@ -771,7 +799,7 @@ function viewPlay(slug, lobbyOpen) {
   </div>`;
 
   netFrame = document.getElementById("gframe");
-  netFrame.srcdoc = gameDoc(g);
+  try { netFrame.srcdoc = await gameDoc(g); } catch (error) { toast("Could not load game files: " + error.message); return; }
 
   net = new Net((kind, payload) => {
     if (kind === "status" || kind === "lobby") {

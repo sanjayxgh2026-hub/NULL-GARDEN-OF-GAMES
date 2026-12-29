@@ -506,7 +506,7 @@ function viewCreators() {
           <label class="fl"><span>Mode</span><select name="mode"><option value="offline">Offline</option><option value="multiplayer">P2P multiplayer</option><option value="both">Both</option></select></label>
           <label class="fl" style="grid-column:1/-1"><span>Description</span><textarea name="description" rows="3"></textarea></label>
           <label class="fl" style="grid-column:1/-1"><span>index.html source *</span><textarea name="html" rows="8" placeholder="&lt;!doctype html&gt; … paste your whole game file here" required></textarea></label>
-          <label class="fl" style="grid-column:1/-1"><span>Or upload your index.html file</span><input id="creatorHtmlFile" type="file" accept=".html,.htm,text/html"></label>
+          <label class="fl" style="grid-column:1/-1"><span>Upload game files (ZIP or select a game folder)</span><input id="creatorAssets" type="file" accept=".zip,.html,.htm,.js,.mjs,.css,.json,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.ogg,.wav,.mp4,.webm,.woff,.woff2,.wasm" multiple webkitdirectory></label><p class="small" style="grid-column:1/-1">You can select a ZIP file or choose the whole game folder. Include index.html and all images, scripts, styles, audio and fonts it needs. Maximum 30 MB total.</p>
         </div>
         <button class="btn btn-neon" type="submit">SUBMIT FOR REVIEW</button>
         <p class="small">Your game will be sent privately for owner review. It will not appear in the public library unless approved. HTML game source limit: 512 KB.</p>
@@ -514,13 +514,37 @@ function viewCreators() {
       </form>
     </div>
   </div>`);
-  document.getElementById("creatorHtmlFile").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  document.getElementById("creatorAssets").addEventListener("change", async (e) => {
+    const chosen = Array.from(e.target.files || []);
+    if (!chosen.length) return;
     const msg = document.getElementById("submsg");
-    if (file.size > 524288) { msg.textContent = "index.html must be 512 KB or smaller."; e.target.value = ""; return; }
-    document.querySelector('#cform [name="html"]').value = await file.text();
-    msg.textContent = "Loaded " + file.name + ". Complete the form to submit it.";
+    try {
+      let files = [];
+      if (chosen.length === 1 && chosen[0].name.toLowerCase().endsWith(".zip")) {
+        if (!window.JSZip) await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+          script.onload = resolve; script.onerror = () => reject(new Error("Could not load ZIP support."));
+          document.head.appendChild(script);
+        });
+        const archive = await JSZip.loadAsync(chosen[0]);
+        for (const [path, entry] of Object.entries(archive.files)) {
+          if (!entry.dir && !path.startsWith("__MACOSX/") && !path.split("/").some(x => x === "..")) {
+            files.push({ path: path.replace(/^\.\//, ""), file: await entry.async("blob") });
+          }
+        }
+      } else {
+        files = chosen.map(file => ({ path: file.webkitRelativePath || file.name, file }));
+      }
+      const total = files.reduce((n, x) => n + x.file.size, 0);
+      if (total > 30 * 1024 * 1024) throw new Error("Your game files exceed the 30 MB total limit.");
+      const index = files.find(x => x.path.split("/").pop().toLowerCase() === "index.html");
+      if (!index) throw new Error("Include an index.html file in your game folder or ZIP.");
+      if (index.file.size > 512 * 1024) throw new Error("index.html must be 512 KB or smaller.");
+      document.querySelector('#cform [name="html"]').value = await index.file.text();
+      window.__ngSelectedGameFiles = files;
+      msg.textContent = files.length + " files loaded (" + (total / 1024 / 1024).toFixed(2) + " MB). Ready to submit.";
+    } catch (err) { msg.textContent = err.message || "Could not read game files."; }
   });
   document.getElementById("cform").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -535,12 +559,27 @@ function viewCreators() {
       msg.textContent = "Your HTML file is larger than 512 KB. Please reduce its size."; return;
     }
     const submit = f.querySelector('button[type="submit"]');
-    submit.disabled = true; msg.textContent = "Sending your game for review...";
-    const { error } = await db.from("game_submissions").insert(bundle);
+    const files = window.__ngSelectedGameFiles || [];
+    if (!files.length) { msg.textContent = "Choose a ZIP or game folder containing index.html."; return; }
+    submit.disabled = true; msg.textContent = "Uploading game files...";
+    const submissionId = crypto.randomUUID();
+    const manifest = [];
+    for (const item of files) {
+      const safePath = item.path.replace(/\\/g, "/").split("/").filter(x => x && x !== "." && x !== "..").join("/");
+      if (!safePath || safePath.length > 240) { submit.disabled = false; msg.textContent = "Invalid file path in game folder."; return; }
+      const storagePath = submissionId + "/" + safePath;
+      const { error: uploadError } = await db.storage.from("game-submissions").upload(storagePath, item.file, {
+        upsert: false, contentType: item.file.type || "application/octet-stream"
+      });
+      if (uploadError) { submit.disabled = false; msg.textContent = "File upload failed (" + safePath + "): " + uploadError.message; return; }
+      manifest.push({ path: safePath, storage_path: storagePath, size: item.file.size });
+    }
+    bundle.assets = manifest;
+    const { error } = await db.from("game_submissions").insert({ id: submissionId, ...bundle });
     submit.disabled = false;
     if (error) { msg.textContent = "Submission failed: " + error.message; return; }
-    f.reset();
-    msg.textContent = "Submitted successfully. Your game is now waiting for owner review.";
+    f.reset(); window.__ngSelectedGameFiles = [];
+    msg.textContent = "Submitted successfully with " + manifest.length + " files. Your game is waiting for owner review.";
     toast("Game submitted for review");
   });
 }
@@ -992,14 +1031,14 @@ async function viewStudio() {
           tagline: s.tagline || "", description: s.description || "", mode: s.mode || "offline",
           max_players: 8, status: "live", version: "0.1.0", accent: "#4ade80",
           trailer: "", controls: "", changelog: "", sort_order: 100,
-          file_url: slug, html_code: s.html_code
+          file_url: slug, html_code: s.html_code, assets: s.assets || []
         };
         const { data: saved, error: saveError } = await db.from("games").insert(row).select().single();
         if (saveError) { button.disabled = false; toast("Publish failed: " + saveError.message); return; }
         const { error: removeError } = await db.from("game_submissions").update({ status: "approved" }).eq("id", s.id);
         if (removeError) { toast("Game published, but submission status could not update."); }
         else toast("Approved and published!");
-        DATA.games.push({ ...row, id: saved.id, maxPlayers: row.max_players, sortOrder: row.sort_order, poster: "", featured: false, files: { "index.html": row.html_code } });
+        DATA.games.push({ ...row, id: saved.id, maxPlayers: row.max_players, sortOrder: row.sort_order, poster: "", featured: false, files: { "index.html": row.html_code }, assets: row.assets });
         syncGamesFromSupabase();
         renderTab();
       }));
@@ -1223,7 +1262,8 @@ async function syncGamesFromSupabase() {
       changelog: r.changelog || "",
       featured: false,
       sortOrder: r.sort_order || 100,
-      files: r.html_code ? { "index.html": r.html_code } : {}
+      files: r.html_code ? { "index.html": r.html_code } : {},
+      assets: r.assets || []
     }));
     DATA.games = [...cloudGames, ...DATA.games];
     route();

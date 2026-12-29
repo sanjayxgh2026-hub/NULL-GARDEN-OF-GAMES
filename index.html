@@ -506,7 +506,7 @@ function viewCreators() {
           <label class="fl"><span>Mode</span><select name="mode"><option value="offline">Offline</option><option value="multiplayer">P2P multiplayer</option><option value="both">Both</option></select></label>
           <label class="fl" style="grid-column:1/-1"><span>Description</span><textarea name="description" rows="3"></textarea></label>
           <label class="fl" style="grid-column:1/-1"><span>index.html source *</span><textarea name="html" rows="8" placeholder="&lt;!doctype html&gt; … paste your whole game file here" required></textarea></label>
-          <label class="fl" style="grid-column:1/-1"><span>Upload game files (ZIP or select a game folder)</span><input id="creatorAssets" type="file" accept=".zip,.html,.htm,.js,.mjs,.css,.json,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.ogg,.wav,.mp4,.webm,.woff,.woff2,.wasm" multiple webkitdirectory></label><p class="small" style="grid-column:1/-1">You can select a ZIP file or choose the whole game folder. Include index.html and all images, scripts, styles, audio and fonts it needs. Maximum 30 MB total.</p>
+          <label class="fl" style="grid-column:1/-1"><span>Upload game files (ZIP or select a game folder)</span><input id="creatorZipFile" type="file" accept=".zip,application/zip"><input id="creatorFolderFiles" type="file" accept=".html,.htm,.js,.mjs,.css,.json,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.ogg,.wav,.mp4,.webm,.woff,.woff2,.wasm" multiple webkitdirectory></label><p class="small" style="grid-column:1/-1">You can select a ZIP file or choose the whole game folder. Include index.html and all images, scripts, styles, audio and fonts it needs. Maximum 30 MB total.</p>
         </div>
         <button class="btn btn-neon" type="submit">SUBMIT FOR REVIEW</button>
         <p class="small">Your game will be sent privately for owner review. It will not appear in the public library unless approved. HTML game source limit: 512 KB.</p>
@@ -514,7 +514,7 @@ function viewCreators() {
       </form>
     </div>
   </div>`);
-  document.getElementById("creatorAssets").addEventListener("change", async (e) => {
+  const handleGameFiles = async (e) => {
     const chosen = Array.from(e.target.files || []);
     if (!chosen.length) return;
     const msg = document.getElementById("submsg");
@@ -545,7 +545,9 @@ function viewCreators() {
       window.__ngSelectedGameFiles = files;
       msg.textContent = files.length + " files loaded (" + (total / 1024 / 1024).toFixed(2) + " MB). Ready to submit.";
     } catch (err) { msg.textContent = err.message || "Could not read game files."; }
-  });
+  };
+  document.getElementById("creatorZipFile").addEventListener("change", handleGameFiles);
+  document.getElementById("creatorFolderFiles").addEventListener("change", handleGameFiles);
   document.getElementById("cform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;

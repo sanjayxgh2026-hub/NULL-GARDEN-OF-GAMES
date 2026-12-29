@@ -507,25 +507,32 @@ function viewCreators() {
           <label class="fl" style="grid-column:1/-1"><span>Description</span><textarea name="description" rows="3"></textarea></label>
           <label class="fl" style="grid-column:1/-1"><span>index.html source *</span><textarea name="html" rows="8" placeholder="&lt;!doctype html&gt; … paste your whole game file here" required></textarea></label>
         </div>
-        <button class="btn btn-neon" type="submit">BUILD SUBMISSION</button>
-        <p class="small">GitHub Pages has no server, so the form builds a submission bundle below. Copy it and send it to the owner (${C.email ? `<a href="mailto:${esc(C.email)}">${esc(C.email)}</a>` : "their contact link"}) — the owner adds it in Developer mode.</p>
-        <textarea id="subout" rows="6" readonly placeholder="submission bundle appears here" style="display:none"></textarea>
-        <button class="btn btn-ghost" type="button" id="copySub" style="display:none">COPY BUNDLE</button>
+        <button class="btn btn-neon" type="submit">SUBMIT FOR REVIEW</button>
+        <p class="small">Your game will be sent privately for owner review. It will not appear in the public library unless approved. HTML game source limit: 512 KB.</p>
+        <p id="submsg" class="mono" style="font-size:11px;color:var(--neon)"></p>
       </form>
     </div>
   </div>`);
-  document.getElementById("cform").addEventListener("submit", (e) => {
+  document.getElementById("cform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
-    const bundle = { creator: f.creator.value.trim(), title: f.title.value.trim(), tagline: f.tagline.value.trim(), genre: f.genre.value.trim(), mode: f.mode.value, description: f.description.value.trim(), html: f.html.value };
-    if (!bundle.creator || !bundle.title || !bundle.html.includes("<")) { toast("Fill name, title and paste your HTML"); return; }
-    const out = document.getElementById("subout");
-    out.style.display = "block"; document.getElementById("copySub").style.display = "inline-block";
-    out.value = JSON.stringify(bundle);
-    toast("Bundle ready — copy and send to the owner");
-  });
-  document.getElementById("copySub").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(document.getElementById("subout").value); toast("Copied"); } catch { document.getElementById("subout").select(); }
+    const html = f.html.value.trim();
+    const bundle = { creator: f.creator.value.trim(), title: f.title.value.trim(), tagline: f.tagline.value.trim(), genre: f.genre.value.trim() || "Arcade", mode: f.mode.value, description: f.description.value.trim(), html_code: html, status: "pending" };
+    const msg = document.getElementById("submsg");
+    if (!bundle.creator || !bundle.title || !html.toLowerCase().includes("<html") && !html.toLowerCase().includes("<!doctype")) {
+      msg.textContent = "Enter a creator, title and a valid HTML document."; return;
+    }
+    if (new TextEncoder().encode(html).length > 524288) {
+      msg.textContent = "Your HTML file is larger than 512 KB. Please reduce its size."; return;
+    }
+    const submit = f.querySelector('button[type="submit"]');
+    submit.disabled = true; msg.textContent = "Sending your game for review...";
+    const { error } = await db.from("game_submissions").insert(bundle);
+    submit.disabled = false;
+    if (error) { msg.textContent = "Submission failed: " + error.message; return; }
+    f.reset();
+    msg.textContent = "Submitted successfully. Your game is now waiting for owner review.";
+    toast("Game submitted for review");
   });
 }
 
@@ -931,7 +938,7 @@ async function viewStudio() {
     <h1 style="font-size:clamp(24px,4vw,36px)">NULL SHADE STUDIO</h1>
     <p class="sub" style="margin:12px 0 20px">Edit games, site copy, links and news. Then click <b style="color:var(--neon)">EXPORT SITE FILE</b> and upload the downloaded <code>index.html</code> to your GitHub Pages repo to publish changes.</p>
     <div class="row" style="margin-bottom:16px">
-      ${["games", "site", "news", "update"].map((t) => `<button class="btn btn-ghost stt" data-t="${t}">${t.toUpperCase()}</button>`).join("")}
+      ${["games", "submissions", "site", "news", "update"].map((t) => `<button class="btn btn-ghost stt" data-t="${t}">${t.toUpperCase()}</button>`).join("")}
       <button class="btn btn-neon" id="exportBtn" style="margin-left:auto">⬇ EXPORT SITE FILE</button>
       <button class="btn btn-ghost" id="lockBtn">LOCK</button>
     </div>
@@ -946,7 +953,57 @@ async function viewStudio() {
 
   function renderTab() {
     const el = document.getElementById("stab");
-    if (tab === "games") {
+    if (tab === "submissions") {
+      el.innerHTML = '<div class="panel cut" style="padding:18px"><h3 class="mono" style="font-size:11px;letter-spacing:.2em;color:var(--mut)">PENDING GAME SUBMISSIONS</h3><p class="small">Only you can see these submissions. Approving adds a game to the public library.</p><div id="submissionList" style="display:grid;gap:12px;margin-top:14px">Loading submissions...</div></div>';
+      const list = document.getElementById("submissionList");
+      const { data: submissions, error } = await db.from("game_submissions").select("*").eq("status", "pending").order("created_at", { ascending: false });
+      if (error) { list.textContent = "Could not load submissions: " + error.message; return; }
+      if (!submissions?.length) { list.innerHTML = '<p class="small">No pending submissions right now.</p>'; return; }
+      list.innerHTML = submissions.map((s) => `
+        <article class="panel cut" style="padding:14px">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div><b>${esc(s.title)}</b><span class="mono small" style="display:block;color:var(--mut)">by ${esc(s.creator)} · ${esc(s.genre)} · ${esc(s.mode)} · ${new Date(s.created_at).toLocaleString()}</span></div>
+            <span class="badge b-live" style="position:static">PENDING</span>
+          </div>
+          <p class="small" style="margin:10px 0">${esc(s.tagline)}</p>
+          <p class="small" style="white-space:pre-line">${esc(s.description)}</p>
+          <details style="margin:10px 0"><summary class="mono small">PREVIEW SOURCE (${Math.round((s.html_code || "").length / 1024)} KB)</summary><pre style="white-space:pre-wrap;overflow:auto;max-height:220px;font-size:10px">${esc(s.html_code)}</pre></details>
+          <div class="row">
+            <button class="btn btn-neon" data-approve="${s.id}">APPROVE &amp; PUBLISH</button>
+            <button class="btn btn-ghost" data-reject="${s.id}">REJECT</button>
+          </div>
+        </article>`).join("");
+      list.querySelectorAll("[data-approve]").forEach((button) => button.addEventListener("click", async () => {
+        const s = submissions.find((x) => x.id === button.dataset.approve);
+        if (!s || !confirm(`Approve "${s.title}" and publish it to the game library?`)) return;
+        button.disabled = true;
+        const slug = slugOf(s.title) + "-" + Math.random().toString(36).slice(2, 6);
+        const row = {
+          slug, title: s.title, creator: s.creator, genre: s.genre || "Arcade",
+          tagline: s.tagline || "", description: s.description || "", mode: s.mode || "offline",
+          max_players: 8, status: "live", version: "0.1.0", accent: "#4ade80",
+          trailer: "", controls: "", changelog: "", sort_order: 100,
+          file_url: slug, html_code: s.html_code
+        };
+        const { data: saved, error: saveError } = await db.from("games").insert(row).select().single();
+        if (saveError) { button.disabled = false; toast("Publish failed: " + saveError.message); return; }
+        const { error: removeError } = await db.from("game_submissions").update({ status: "approved" }).eq("id", s.id);
+        if (removeError) { toast("Game published, but submission status could not update."); }
+        else toast("Approved and published!");
+        DATA.games.push({ ...row, id: saved.id, maxPlayers: row.max_players, sortOrder: row.sort_order, poster: "", featured: false, files: { "index.html": row.html_code } });
+        syncGamesFromSupabase();
+        renderTab();
+      }));
+      list.querySelectorAll("[data-reject]").forEach((button) => button.addEventListener("click", async () => {
+        const s = submissions.find((x) => x.id === button.dataset.reject);
+        if (!s || !confirm(`Reject "${s.title}"?`)) return;
+        button.disabled = true;
+        const { error: rejectError } = await db.from("game_submissions").update({ status: "rejected" }).eq("id", s.id);
+        if (rejectError) { button.disabled = false; toast("Could not reject: " + rejectError.message); return; }
+        toast("Submission rejected.");
+        renderTab();
+      }));
+    } else if (tab === "games") {
       el.innerHTML = `
         <div class="panel cut" style="padding:18px;margin-bottom:16px">
           <h3 class="mono" style="font-size:11px;letter-spacing:.24em;color:var(--mut);margin:0 0 12px">ADD / EDIT A GAME</h3>

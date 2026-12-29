@@ -147,7 +147,6 @@ pre.code{overflow:auto;max-height:200px;background:rgba(0,0,0,.6);border:1px sol
     "officialDomain": "",
     "allowedDomains": [],
     "allowGitHubPages": true,
-    "ownerPassword": "Sanjay",
     "nextUpdate": { "title": "Next update", "eta": "", "body": "New games land here first. Nothing announced yet." }
   },
   "games": [
@@ -868,26 +867,60 @@ function viewPlay(slug, lobbyOpen) {
   window.addEventListener("hashchange", cleanup);
 }
 
-/* ---------------- developer studio (owner only) ---------------- */
-function viewStudio() {
-  const authed = sessionStorage.getItem("ng_owner") === "1";
-  if (!authed) {
+/* ---------------- developer studio (Supabase Auth owner only) ---------------- */
+async function viewStudio() {
+  const OWNER_EMAIL = "sanjay.xgh.20.26@gmail.com";
+  const { data: sessionData } = await db.auth.getSession();
+  const sessionUser = sessionData?.session?.user || null;
+  const isOwner = !!sessionUser && sessionUser.email?.toLowerCase() === OWNER_EMAIL;
+  if (!isOwner) {
+    if (sessionUser) await db.auth.signOut();
     shell("STUDIO", `
     <div class="wrap" style="max-width:460px;padding:80px 20px">
       <div class="panel cut" style="padding:28px">
         <p class="kick">NULL SHADE · DEVELOPER MODE</p>
-        <h1 style="font-size:22px;margin-top:8px">ENTER OWNER PASSWORD</h1>
-        <p class="small" style="margin:12px 0">Visitors never see these controls. Only the owner can add, edit or remove games and site settings.</p>
-        <input type="password" id="pw" placeholder="password">
-        <button class="btn btn-neon" id="pwb" style="width:100%;margin-top:12px">UNLOCK</button>
-        <p id="pwerr" class="mono warn" style="font-size:11px;margin-top:10px"></p>
+        <h1 style="font-size:22px;margin-top:8px">OWNER SIGN IN</h1>
+        <p class="small" style="margin:12px 0">Sign in with the authorized owner account. Visitors cannot access developer controls.</p>
+        <label class="fl"><span>Owner email</span><input type="email" id="ownerEmail" value="${OWNER_EMAIL}" readonly autocomplete="username"></label>
+        <label class="fl" style="margin-top:10px"><span>Password</span><input type="password" id="ownerPassword" placeholder="Account password" autocomplete="current-password"></label>
+        <button class="btn btn-neon" id="ownerLogin" style="width:100%;margin-top:12px">SIGN IN</button>
+        <button class="btn btn-ghost" id="ownerSignup" style="width:100%;margin-top:8px">CREATE OWNER ACCOUNT</button>
+        <button class="btn btn-ghost" id="ownerReset" style="width:100%;margin-top:8px">RESET PASSWORD BY EMAIL</button>
+        <p id="ownerMsg" class="mono" style="font-size:11px;margin-top:10px;color:var(--neon)"></p>
       </div></div>`);
-    const go = () => {
-      if (document.getElementById("pw").value === C.ownerPassword) { sessionStorage.setItem("ng_owner", "1"); viewStudio(); }
-      else document.getElementById("pwerr").textContent = "Wrong password";
-    };
-    document.getElementById("pwb").addEventListener("click", go);
-    document.getElementById("pw").addEventListener("keydown", (e) => e.key === "Enter" && go());
+    const msg = (s) => { const el = document.getElementById("ownerMsg"); if (el) el.textContent = s; };
+    const pass = () => document.getElementById("ownerPassword").value;
+    document.getElementById("ownerLogin").addEventListener("click", async () => {
+      if (!pass()) return msg("Enter your password.");
+      msg("Signing in...");
+      const { data, error } = await db.auth.signInWithPassword({ email: OWNER_EMAIL, password: pass() });
+      if (error || data.user?.email?.toLowerCase() !== OWNER_EMAIL) {
+        await db.auth.signOut();
+        return msg("Sign-in failed. Check your password and email verification.");
+      }
+      viewStudio();
+    });
+    document.getElementById("ownerSignup").addEventListener("click", async () => {
+      if (pass().length < 8) return msg("Choose a password with at least 8 characters.");
+      msg("Sending account verification email...");
+      const { data, error } = await db.auth.signUp({
+        email: OWNER_EMAIL,
+        password: pass(),
+        options: { emailRedirectTo: location.origin + location.pathname + "#/studio" }
+      });
+      if (error) return msg(error.message);
+      msg(data.session ? "Account created. You can now sign in." : "Check the owner email inbox and confirm the account, then sign in.");
+    });
+    document.getElementById("ownerReset").addEventListener("click", async () => {
+      msg("Sending password reset email...");
+      const { error } = await db.auth.resetPasswordForEmail(OWNER_EMAIL, {
+        redirectTo: location.origin + location.pathname + "#/studio"
+      });
+      msg(error ? error.message : "If the account exists, a password reset email has been sent.");
+    });
+    document.getElementById("ownerPassword").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("ownerLogin").click();
+    });
     return;
   }
 
@@ -905,7 +938,7 @@ function viewStudio() {
     <div id="stab"></div>
   </div>`);
 
-  document.getElementById("lockBtn").addEventListener("click", () => { sessionStorage.removeItem("ng_owner"); viewStudio(); });
+  document.getElementById("lockBtn").addEventListener("click", async () => { await db.auth.signOut(); viewStudio(); });
   document.getElementById("exportBtn").addEventListener("click", exportSite);
   document.querySelectorAll(".stt").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.t; document.querySelectorAll(".stt").forEach((x) => { x.style.background = x === b ? "rgba(74,222,128,.15)" : ""; x.style.color = x === b ? "var(--neon)" : ""; }); renderTab(); }));
   document.querySelector(`.stt[data-t="${tab}"]`).style.background = "rgba(74,222,128,.15)";

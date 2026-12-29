@@ -142,7 +142,7 @@ pre.code{overflow:auto;max-height:200px;background:rgba(0,0,0,.6);border:1px sol
     "discord": "",
     "instagram": "",
     "x": "",
-    "email": "sanjay.xgh.20.26@gmail.com",
+    "email": "sa••••••6@•••••.com",
     "ticker": "FREE BROWSER GAMES — PLAY INSTANTLY IN CHROME — SAVES STAY ON YOUR DEVICE — P2P MULTIPLAYER ROOMS 4-8 PLAYERS — ZERO SERVER COST",
     "officialDomain": "",
     "allowedDomains": [],
@@ -231,7 +231,7 @@ function shell(active, inner) {
     <div><p style="margin:0;font-weight:700;letter-spacing:.2em">${esc(C.siteName)}</p><p class="mono" style="margin:4px 0 12px;font-size:10px;letter-spacing:.3em;color:var(--neon)">${esc(C.siteLine)}</p>
     <p class="small">Every game on this page streams inside a sandboxed view. Files are never offered as downloads, and saves stay on your device only.</p></div>
     <div><h4>Garden</h4><a href="#/games">Game library</a><a href="#/multiplayer">P2P multiplayer</a><a href="#/news">News &amp; patches</a><a href="#/creators">Creator corner</a></div>
-    <div><h4>Follow</h4>${socials().map((s) => `<a href="${esc(s.href)}" target="_blank" rel="noreferrer noopener">${esc(s.label)}</a>`).join("") || '<span class="small">Add links in Developer mode</span>'}${C.email ? `<a href="mailto:${esc(C.email)}">${esc(C.email)}</a>` : ""}</div>
+    <div><h4>Follow</h4>${socials().map((s) => `<a href="${esc(s.href)}" target="_blank" rel="noreferrer noopener">${esc(s.label)}</a>`).join("") || '<span class="small">Add links in Developer mode</span>'}${C.email ? `<span class="small">${esc(C.email)}</span>` : ""}</div>
   </div>
   <div style="border-top:1px solid rgba(74,222,128,.1);padding:18px 0;text-align:center" class="mono"><span style="font-size:10px;letter-spacing:.24em;color:var(--mut2)">© ${new Date().getFullYear()} ${esc(C.siteName)} · ${esc(C.siteLine)} · streamed, never distributed</span></div></div></footer>`;
 }
@@ -508,7 +508,7 @@ function viewCreators() {
           <label class="fl" style="grid-column:1/-1"><span>index.html source *</span><textarea name="html" rows="8" placeholder="&lt;!doctype html&gt; … paste your whole game file here" required></textarea></label>
         </div>
         <button class="btn btn-neon" type="submit">BUILD SUBMISSION</button>
-        <p class="small">GitHub Pages has no server, so the form builds a submission bundle below. Copy it and send it to the owner (${C.email ? `<a href="mailto:${esc(C.email)}">${esc(C.email)}</a>` : "their contact link"}) — the owner adds it in Developer mode.</p>
+        <p class="small">GitHub Pages has no server, so the form builds a submission bundle below. Copy it and send it to the owner (${C.email ? `<span>${esc(C.email)}</span>` : "their contact link"}) — the owner adds it in Developer mode.</p>
         <textarea id="subout" rows="6" readonly placeholder="submission bundle appears here" style="display:none"></textarea>
         <button class="btn btn-ghost" type="button" id="copySub" style="display:none">COPY BUNDLE</button>
       </form>
@@ -881,7 +881,7 @@ async function viewStudio() {
         <p class="kick">NULL SHADE · DEVELOPER MODE</p>
         <h1 style="font-size:22px;margin-top:8px">OWNER SIGN IN</h1>
         <p class="small" style="margin:12px 0">Sign in with the authorized owner account. Visitors cannot access developer controls.</p>
-        <label class="fl"><span>Owner email</span><input type="email" id="ownerEmail" value="${OWNER_EMAIL}" readonly autocomplete="username"></label>
+        <label class="fl"><span>Owner email</span><input type="text" id="ownerEmail" value="sa••••••6@•••••.com" readonly autocomplete="off" aria-label="Masked owner email"></label>
         <label class="fl" style="margin-top:10px"><span>Password</span><input type="password" id="ownerPassword" placeholder="Account password" autocomplete="current-password"></label>
         <button class="btn btn-neon" id="ownerLogin" style="width:100%;margin-top:12px">SIGN IN</button>
         <button class="btn btn-ghost" id="ownerSignup" style="width:100%;margin-top:8px">CREATE OWNER ACCOUNT</button>
